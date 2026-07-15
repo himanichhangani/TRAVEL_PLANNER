@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% block title %}AI Travel Planner — Plan Your Dream Trip{% endblock %}
+
+{% block content %}
+
+<!-- ═══════════════════════════════════════════════════════════
+     HERO BANNER
+════════════════════════════════════════════════════════════ -->
+<section class="hero-section" id="hero">
+  <div class="hero-overlay"></div>
+  <div class="hero-particles" id="particles"></div>
+  <div class="container position-relative z-1">
+    <div class="row justify-content-center text-center">
+      <div class="col-xl-9">
+        <div class="badge-pill mb-4 animate-fadein-down">
+          <i class="bi bi-stars me-1 text-warning"></i>
+          Powered by IBM watsonx.ai Granite
+        </div>
+        <h1 class="hero-title animate-fadein-up">
+          Plan Your <span class="text-gradient">Dream Trip</span><br />with AI
+        </h1>
+        <p class="hero-subtitle animate-fadein-up delay-1">
+          Your intelligent travel companion that creates personalised itineraries,
+          recommends destinations, plans budgets, and gives expert travel advice —
+          all in one place.
+        </p>
+
+        <!-- Search bar -->
+        <div class="hero-search animate-fadein-up delay-2">
+          <div class="search-bar d-flex align-items-center gap-2 flex-wrap flex-md-nowrap">
+            <div class="search-field flex-grow-1">
+              <i class="bi bi-geo-alt search-icon"></i>
+              <input type="text" class="search-input" id="heroDestination"
+                     placeholder="Where do you want to go?" />
+            </div>
+            <button class="btn btn-accent btn-search" onclick="planTrip()">
+              <i class="bi bi-stars me-2"></i>Plan with AI
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick interest tags -->
+        <div class="mt-4 animate-fadein-up delay-3">
+          <span class="text-white-50 me-2 small">Popular:</span>
+          {% set tags = [
+            ("🏖️","Beach"),("🏔️","Mountains"),("🏰","Heritage"),("🌿","Wildlife"),
+            ("🎒","Adventure"),("🛕","Pilgrimage"),("🛍️","Shopping"),("🍜","Food Tour")
+          ] %}
+          {% for icon, tag in tags %}
+            <a href="{{ url_for('chat') }}?q={{ tag }}+travel+recommendations"
+               class="interest-tag">{{ icon }} {{ tag }}</a>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scroll indicator -->
+  <div class="scroll-indicator">
+    <span class="small text-white-50 me-2">Explore</span>
+    <div class="scroll-dot"></div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     STATS STRIP
+════════════════════════════════════════════════════════════ -->
+<section class="stats-strip py-4">
+  <div class="container">
+    <div class="row row-cols-2 row-cols-md-4 g-3 text-center">
+      <div class="col"><div class="stat-card animate-count" data-target="500">
+        <div class="stat-number" id="stat-0">500+</div>
+        <div class="stat-label">Destinations</div>
+      </div></div>
+      <div class="col"><div class="stat-card animate-count" data-target="50000">
+        <div class="stat-number" id="stat-1">50K+</div>
+        <div class="stat-label">Trips Planned</div>
+      </div></div>
+      <div class="col"><div class="stat-card animate-count" data-target="98">
+        <div class="stat-number" id="stat-2">98%</div>
+        <div class="stat-label">Satisfaction</div>
+      </div></div>
+      <div class="col"><div class="stat-card animate-count" data-target="24">
+        <div class="stat-number" id="stat-3">24/7</div>
+        <div class="stat-label">AI Support</div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     FEATURES SECTION
+════════════════════════════════════════════════════════════ -->
+<section class="section-padding" id="features">
+  <div class="container">
+    <div class="section-header text-center mb-5">
+      <span class="section-badge">What We Offer</span>
+      <h2 class="section-title">Everything You Need to <span class="text-gradient">Travel Smart</span></h2>
+      <p class="section-sub text-muted">From itinerary planning to budget management — AI handles it all.</p>
+    </div>
+    <div class="row g-4">
+      {% set features = [
+        ("bi-chat-dots-fill","text-primary","AI Chat Assistant","Chat naturally with our AI to get instant travel advice, recommendations, and answers to any travel question.","chat"),
+        ("bi-map-fill","text-success","Smart Itineraries","Get day-wise personalised itineraries with morning, afternoon, and evening activities tailored to your interests.","itinerary"),
+        ("bi-cash-coin","text-warning","Budget Planner","Detailed cost breakdowns for flights, hotels, food, and sightseeing across Budget, Mid-Range, and Luxury tiers.","chat"),
+        ("bi-hotel","text-info","Hotel Finder","Curated hotel recommendations categorised by budget with ratings, amenities, and location tips.","chat"),
+        ("bi-cloud-sun-fill","text-orange","Weather Tips","Seasonal weather guidance and best-time-to-visit recommendations for every destination.","chat"),
+        ("bi-shield-check","text-danger","Safety & Tips","Emergency contacts, travel advisories, cultural etiquette, and safety guidelines for every destination.","faq"),
+      ] %}
+      {% for icon, color, title, desc, link in features %}
+      <div class="col-md-6 col-lg-4">
+        <div class="feature-card card-hover h-100">
+          <div class="feature-icon {{ color }}">
+            <i class="bi {{ icon }}"></i>
+          </div>
+          <h5 class="mt-3 mb-2 fw-semibold">{{ title }}</h5>
+          <p class="text-muted small mb-3">{{ desc }}</p>
+          <a href="{{ url_for(link) }}" class="btn btn-sm btn-outline-primary rounded-pill">
+            Try Now <i class="bi bi-arrow-right ms-1"></i>
+          </a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     POPULAR DESTINATIONS
+════════════════════════════════════════════════════════════ -->
+<section class="section-padding bg-surface" id="destinations">
+  <div class="container">
+    <div class="section-header text-center mb-5">
+      <span class="section-badge">Trending Now</span>
+      <h2 class="section-title">Popular <span class="text-gradient">Destinations</span></h2>
+      <p class="section-sub text-muted">AI-curated top picks loved by travellers worldwide.</p>
+    </div>
+    <div class="row g-4">
+      {% for dest in destinations %}
+      <div class="col-sm-6 col-lg-3">
+        <div class="dest-card card-hover" onclick="exploreDestination('{{ dest.name }}')">
+          <div class="dest-emoji">{{ dest.emoji }}</div>
+          <div class="dest-tag">{{ dest.tag }}</div>
+          <div class="dest-body">
+            <h6 class="fw-bold mb-0">{{ dest.name }}</h6>
+            <small class="text-muted">{{ dest.country }}</small>
+            <div class="dest-rating mt-2">
+              <i class="bi bi-star-fill text-warning me-1"></i>
+              <span class="fw-semibold">{{ dest.rating }}</span>
+              <span class="text-muted small ms-1">/ 5.0</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="text-center mt-5">
+      <a href="{{ url_for('chat') }}" class="btn btn-accent btn-lg rounded-pill px-5">
+        <i class="bi bi-globe me-2"></i>Explore All Destinations
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     HOW IT WORKS
+════════════════════════════════════════════════════════════ -->
+<section class="section-padding" id="how-it-works">
+  <div class="container">
+    <div class="section-header text-center mb-5">
+      <span class="section-badge">Simple Process</span>
+      <h2 class="section-title">How It <span class="text-gradient">Works</span></h2>
+    </div>
+    <div class="row g-4 justify-content-center">
+      {% set steps = [
+        ("1","bi-chat-heart","Tell the AI","Share your destination, travel dates, budget, and interests with our AI assistant."),
+        ("2","bi-magic","AI Plans","Our Granite AI analyses thousands of travel options and creates your perfect itinerary."),
+        ("3","bi-download","Get Itinerary","Receive a detailed day-wise plan with hotels, restaurants, and activities."),
+        ("4","bi-airplane-fill","Travel Happy","Pack your bags and enjoy your perfectly planned adventure!"),
+      ] %}
+      {% for num, icon, title, desc in steps %}
+      <div class="col-sm-6 col-lg-3">
+        <div class="step-card text-center">
+          <div class="step-number">{{ num }}</div>
+          <div class="step-icon"><i class="bi {{ icon }}"></i></div>
+          <h6 class="fw-bold mt-3 mb-2">{{ title }}</h6>
+          <p class="text-muted small">{{ desc }}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     TRAVEL CATEGORIES
+════════════════════════════════════════════════════════════ -->
+<section class="section-padding bg-surface">
+  <div class="container">
+    <div class="section-header text-center mb-5">
+      <span class="section-badge">Travel Styles</span>
+      <h2 class="section-title">What's Your <span class="text-gradient">Travel Style?</span></h2>
+    </div>
+    <div class="row g-3">
+      {% set styles = [
+        ("🎒","Adventure","Trekking, hiking, extreme sports"),
+        ("🏖️","Beach","Sun, sand, and water sports"),
+        ("🏰","Heritage","Historical sites and UNESCO wonders"),
+        ("🌿","Wildlife","Safaris and nature reserves"),
+        ("🛕","Pilgrimage","Spiritual journeys and sacred sites"),
+        ("🍜","Food Tour","Culinary experiences and local cuisine"),
+        ("🛍️","Shopping","Markets, malls, and local crafts"),
+        ("🏔️","Mountains","Peaks, valleys, and hill stations"),
+        ("💑","Romance","Honeymoon and couple getaways"),
+        ("👨‍👩‍👧","Family","Kid-friendly and safe destinations"),
+      ] %}
+      {% for emoji, style, desc in styles %}
+      <div class="col-6 col-md-4 col-lg-2dot4">
+        <div class="style-card card-hover text-center p-3 rounded-3"
+             onclick="startChat('{{ style }} travel recommendations')">
+          <div class="style-emoji">{{ emoji }}</div>
+          <div class="fw-semibold small mt-2">{{ style }}</div>
+          <div class="text-muted" style="font-size:.72rem;">{{ desc }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════════════
+     CTA BANNER
+════════════════════════════════════════════════════════════ -->
+<section class="cta-section">
+  <div class="container text-center">
+    <h2 class="cta-title">Ready to Plan Your Next Adventure?</h2>
+    <p class="cta-sub">Chat with our AI — it's free, instant, and incredibly smart.</p>
+    <a href="{{ url_for('chat') }}" class="btn btn-light btn-lg rounded-pill px-5 me-3">
+      <i class="bi bi-chat-dots-fill me-2 text-primary"></i>Start Planning
+    </a>
+    <a href="{{ url_for('itinerary') }}" class="btn btn-outline-light btn-lg rounded-pill px-5">
+      <i class="bi bi-map me-2"></i>Build Itinerary
+    </a>
+  </div>
+</section>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function planTrip() {
+  const dest = document.getElementById('heroDestination').value.trim();
+  const q = dest ? `Plan a trip to ${dest}` : '';
+  window.location.href = "{{ url_for('chat') }}" + (q ? '?q=' + encodeURIComponent(q) : '');
+}
+document.getElementById('heroDestination').addEventListener('keypress', e => {
+  if (e.key === 'Enter') planTrip();
+});
+function exploreDestination(name) {
+  window.location.href = "{{ url_for('chat') }}?q=" + encodeURIComponent(`Tell me about ${name} — top attractions, itinerary, budget and travel tips`);
+}
+function startChat(query) {
+  window.location.href = "{{ url_for('chat') }}?q=" + encodeURIComponent(query);
+}
+</script>
+{% endblock %}

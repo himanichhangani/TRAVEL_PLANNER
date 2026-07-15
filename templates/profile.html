@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}My Profile — Travel AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-lg-8">
+
+      <div class="page-header mb-5 text-center">
+        <div class="profile-avatar-lg mb-3">
+          <i class="bi bi-person-fill"></i>
+        </div>
+        <h2 class="fw-bold" id="profileName">{{ user_name }}</h2>
+        <p class="text-muted">Manage your travel preferences and profile settings.</p>
+      </div>
+
+      <div class="card-glass p-4 mb-4">
+        <h5 class="fw-bold mb-4"><i class="bi bi-person me-2 text-primary"></i>Personal Info</h5>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Display Name</label>
+          <input type="text" class="form-control" id="profileNameInput"
+                 value="{{ user_name }}" placeholder="Your name" />
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Preferred Currency</label>
+          <select class="form-select" id="currency">
+            {% for val, label in [
+              ("USD","$ USD — US Dollar"),("INR","₹ INR — Indian Rupee"),
+              ("EUR","€ EUR — Euro"),("GBP","£ GBP — British Pound"),
+              ("JPY","¥ JPY — Japanese Yen"),("AUD","A$ AUD — Australian Dollar"),
+            ] %}
+            <option value="{{ val }}" {{ 'selected' if preferences.currency == val }}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="card-glass p-4 mb-4">
+        <h5 class="fw-bold mb-4"><i class="bi bi-sliders me-2 text-success"></i>Travel Preferences</h5>
+
+        <div class="mb-4">
+          <label class="form-label fw-semibold">Travel Style</label>
+          <div class="btn-group-custom">
+            {% for val, label, icon in [
+              ("budget","Budget","💵"),("mid-range","Mid-Range","💳"),("luxury","Luxury","💎")
+            ] %}
+            <input type="radio" class="btn-check" name="travelStyle" id="ts-{{ val }}"
+                   value="{{ val }}"
+                   {{ 'checked' if preferences.travel_style == val or (not preferences.travel_style and val == 'mid-range') }}
+                   autocomplete="off" />
+            <label class="btn btn-outline-primary" for="ts-{{ val }}">{{ icon }} {{ label }}</label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label fw-semibold">Travel Group Type</label>
+          <div class="btn-group-custom">
+            {% for val, label, icon in [
+              ("solo","Solo","🧍"),("couple","Couple","💑"),("family","Family","👨‍👩‍👧"),("group","Group","👥")
+            ] %}
+            <input type="radio" class="btn-check" name="groupTypePref" id="gtp-{{ val }}"
+                   value="{{ val }}"
+                   {{ 'checked' if preferences.group_type == val or (not preferences.group_type and val == 'solo') }}
+                   autocomplete="off" />
+            <label class="btn btn-outline-secondary" for="gtp-{{ val }}">{{ icon }} {{ label }}</label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label fw-semibold">Travel Interests</label>
+          <div class="interests-grid">
+            {% for val, icon in [
+              ("Adventure","🎒"),("Beach","🏖️"),("Heritage","🏰"),("Wildlife","🐘"),
+              ("Food","🍜"),("Shopping","🛍️"),("Mountains","🏔️"),("Pilgrimage","🛕"),
+              ("Nightlife","🎉"),("Photography","📸"),("Yoga","🧘"),("Eco-Tourism","🌱")
+            ] %}
+            <label class="interest-chip">
+              <input type="checkbox" value="{{ val }}" class="pref-interest-cb"
+                     {{ 'checked' if val in (preferences.interests or []) }} />
+              <span>{{ icon }} {{ val }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex gap-3 justify-content-end">
+        <button class="btn btn-outline-secondary rounded-pill px-4" onclick="resetProfile()">
+          Reset
+        </button>
+        <button class="btn btn-accent rounded-pill px-5" onclick="saveProfile()">
+          <i class="bi bi-check-lg me-2"></i>Save Preferences
+        </button>
+      </div>
+
+      <!-- AI Quick Ask panel -->
+      <div class="card-glass p-4 mt-4">
+        <h5 class="fw-bold mb-3"><i class="bi bi-stars me-2 text-warning"></i>AI Personalisation</h5>
+        <p class="text-muted small mb-3">Based on your preferences, ask the AI for personalised recommendations:</p>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-sm btn-outline-primary rounded-pill"
+                  onclick="askPersonalised('Best destinations matching my travel preferences')">
+            <i class="bi bi-geo-alt me-1"></i>Top Destinations for Me
+          </button>
+          <button class="btn btn-sm btn-outline-success rounded-pill"
+                  onclick="askPersonalised('Budget-optimized travel plan matching my preferences')">
+            <i class="bi bi-cash-stack me-1"></i>My Budget Plan
+          </button>
+          <button class="btn btn-sm btn-outline-warning rounded-pill"
+                  onclick="askPersonalised('Eco-friendly travel recommendations for my interests')">
+            <i class="bi bi-leaf me-1"></i>Eco Travel
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function saveProfile() {
+  const name     = document.getElementById('profileNameInput').value.trim() || 'Traveller';
+  const currency = document.getElementById('currency').value;
+  const style    = document.querySelector('input[name="travelStyle"]:checked')?.value || 'mid-range';
+  const group    = document.querySelector('input[name="groupTypePref"]:checked')?.value || 'solo';
+  const interests = [...document.querySelectorAll('.pref-interest-cb:checked')].map(c => c.value);
+
+  fetch('/api/update-profile', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ user_name: name, travel_style: style, group_type: group, interests, currency })
+  }).then(r => r.json()).then(data => {
+    document.getElementById('profileName').textContent = name;
+    showToast('Profile saved! ✅', 'success');
+  });
+}
+
+function resetProfile() {
+  document.getElementById('profileNameInput').value = 'Traveller';
+  document.querySelector('#ts-mid-range').checked = true;
+  document.querySelector('#gtp-solo').checked = true;
+  document.querySelectorAll('.pref-interest-cb').forEach(c => c.checked = false);
+}
+
+function askPersonalised(q) {
+  window.location.href = "{{ url_for('chat') }}?q=" + encodeURIComponent(q);
+}
+</script>
+{% endblock %}

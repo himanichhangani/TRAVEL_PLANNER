@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}My Trips — Travel AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+
+  <div class="d-flex justify-content-between align-items-start mb-5 flex-wrap gap-3">
+    <div>
+      <h2 class="fw-bold mb-1"><i class="bi bi-suitcase-fill me-2 text-primary"></i>My Trips</h2>
+      <p class="text-muted mb-0">All your saved travel plans in one place.</p>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="{{ url_for('itinerary') }}" class="btn btn-accent rounded-pill">
+        <i class="bi bi-plus-lg me-2"></i>New Trip
+      </a>
+    </div>
+  </div>
+
+  <!-- ── Trips grid ── -->
+  {% if trips %}
+  <div class="row g-4" id="tripsGrid">
+    {% for trip in trips|reverse %}
+    <div class="col-md-6 col-xl-4" id="trip-card-{{ trip.id }}">
+      <div class="trip-card card-glass h-100">
+        <div class="trip-card-header">
+          <div class="trip-emoji">
+            {% if 'paris' in trip.destination|lower %}🗼
+            {% elif 'goa' in trip.destination|lower %}🏖️
+            {% elif 'bali' in trip.destination|lower %}🌴
+            {% elif 'japan' in trip.destination|lower or 'tokyo' in trip.destination|lower %}⛩️
+            {% elif 'rajasthan' in trip.destination|lower or 'jaipur' in trip.destination|lower %}🏰
+            {% elif 'manali' in trip.destination|lower or 'ladakh' in trip.destination|lower %}🏔️
+            {% elif 'maldives' in trip.destination|lower %}🏝️
+            {% elif 'kerala' in trip.destination|lower %}🌿
+            {% else %}✈️
+            {% endif %}
+          </div>
+          <span class="trip-badge badge
+            {{ 'bg-success' if trip.budget == 'budget' else
+               'bg-primary' if trip.budget == 'mid-range' else 'bg-warning text-dark' }}">
+            {{ trip.budget|title if trip.budget else 'N/A' }}
+          </span>
+        </div>
+
+        <div class="trip-card-body">
+          <h5 class="fw-bold mb-1">{{ trip.destination }}</h5>
+          <div class="trip-meta text-muted small mb-3">
+            <span><i class="bi bi-calendar3 me-1"></i>{{ trip.duration }} days</span>
+            {% if trip.start_date %}
+            <span class="ms-3"><i class="bi bi-clock me-1"></i>{{ trip.start_date }}</span>
+            {% endif %}
+            <span class="ms-3"><i class="bi bi-person me-1"></i>{{ trip.group_type|title if trip.group_type else 'Solo' }}</span>
+          </div>
+
+          {% if trip.itinerary %}
+          <div class="trip-preview text-muted small">
+            {{ trip.itinerary[:200] }}{% if trip.itinerary|length > 200 %}…{% endif %}
+          </div>
+          {% elif trip.notes %}
+          <p class="text-muted small">{{ trip.notes }}</p>
+          {% endif %}
+        </div>
+
+        <div class="trip-card-footer d-flex gap-2">
+          <a href="{{ url_for('chat') }}?q={{ 'Add more details to my ' + trip.destination + ' trip' }}"
+             class="btn btn-sm btn-outline-primary rounded-pill flex-grow-1">
+            <i class="bi bi-chat-dots me-1"></i>Chat More
+          </a>
+          <button class="btn btn-sm btn-outline-warning rounded-pill"
+                  onclick="addToFavorites('{{ trip.destination }}')">
+            <i class="bi bi-heart"></i>
+          </button>
+          <button class="btn btn-sm btn-outline-danger rounded-pill"
+                  onclick="deleteTrip({{ trip.id }})">
+            <i class="bi bi-trash3"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- ── Saved Favourites ── -->
+  <div class="mt-5">
+    <h4 class="fw-bold mb-4"><i class="bi bi-heart-fill me-2 text-danger"></i>Favourite Destinations</h4>
+    <div id="favoritesContainer">
+      <div class="text-muted">Loading favourites…</div>
+    </div>
+  </div>
+
+  {% else %}
+  <!-- Empty state -->
+  <div class="empty-page text-center py-5">
+    <div class="empty-page-icon">🗺️</div>
+    <h4 class="mt-4 fw-bold">No Trips Yet</h4>
+    <p class="text-muted">Start planning your first trip with our AI assistant!</p>
+    <div class="d-flex gap-3 justify-content-center mt-4">
+      <a href="{{ url_for('chat') }}" class="btn btn-accent rounded-pill px-4">
+        <i class="bi bi-chat-dots me-2"></i>Chat with AI
+      </a>
+      <a href="{{ url_for('itinerary') }}" class="btn btn-outline-primary rounded-pill px-4">
+        <i class="bi bi-map me-2"></i>Build Itinerary
+      </a>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// Load favourites
+function loadFavorites() {
+  fetch('/api/favorites').then(r => r.json()).then(data => {
+    const container = document.getElementById('favoritesContainer');
+    if (!container) return;
+    if (data.length === 0) {
+      container.innerHTML = '<p class="text-muted">No favourite destinations yet. Heart a trip card above to save one!</p>';
+      return;
+    }
+    container.innerHTML = data.map(dest => `
+      <span class="badge bg-light text-dark border me-2 mb-2 p-2 fs-6 fav-badge">
+        ❤️ ${dest}
+        <button class="btn-close btn-close-sm ms-2" onclick="removeFav('${dest}')"></button>
+      </span>
+    `).join('');
+  });
+}
+
+function addToFavorites(dest) {
+  fetch('/api/favorites', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({destination: dest})
+  }).then(r => r.json()).then(d => {
+    showToast(d.message || 'Added!', 'success');
+    loadFavorites();
+  });
+}
+
+function removeFav(dest) {
+  fetch('/api/favorites/' + encodeURIComponent(dest), {method: 'DELETE'})
+    .then(() => loadFavorites());
+}
+
+function deleteTrip(id) {
+  if (!confirm('Delete this trip?')) return;
+  fetch('/api/delete-trip/' + id, {method: 'DELETE'})
+    .then(r => r.json()).then(d => {
+      const el = document.getElementById('trip-card-' + id);
+      if (el) el.remove();
+      showToast('Trip deleted.', 'info');
+    });
+}
+
+loadFavorites();
+</script>
+{% endblock %}

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="AI-powered travel planner using IBM watsonx.ai Granite" />
+  <title>{% block title %}AI Travel Planner{% endblock %} — Powered by IBM watsonx.ai</title>
+
+  <!-- Bootstrap 5 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+  <!-- Custom CSS -->
+  <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet" />
+
+  {% block extra_head %}{% endblock %}
+</head>
+
+<body class="d-flex flex-column min-vh-100 {% block body_class %}{% endblock %}">
+
+  <!-- ───── NAVBAR ───── -->
+  <nav class="navbar navbar-expand-lg navbar-glass sticky-top" id="mainNavbar">
+    <div class="container">
+      <!-- Brand -->
+      <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="{{ url_for('index') }}">
+        <span class="brand-icon">✈️</span>
+        <span class="brand-text">Travel<span class="text-accent">AI</span></span>
+      </a>
+
+      <!-- Mobile toggle -->
+      <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse"
+              data-bs-target="#navbarNav" aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+
+      <!-- Nav links -->
+      <div class="collapse navbar-collapse" id="navbarNav">
+        <ul class="navbar-nav ms-auto align-items-lg-center gap-1">
+          <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'index' %}active{% endif %}"
+               href="{{ url_for('index') }}">
+              <i class="bi bi-house me-1"></i>Home
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'chat' %}active{% endif %}"
+               href="{{ url_for('chat') }}">
+              <i class="bi bi-chat-dots me-1"></i>AI Chat
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'itinerary' %}active{% endif %}"
+               href="{{ url_for('itinerary') }}">
+              <i class="bi bi-map me-1"></i>Itinerary
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'dashboard' %}active{% endif %}"
+               href="{{ url_for('dashboard') }}">
+              <i class="bi bi-speedometer2 me-1"></i>Dashboard
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'trips' %}active{% endif %}"
+               href="{{ url_for('trips') }}">
+              <i class="bi bi-suitcase me-1"></i>My Trips
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link {% if request.endpoint == 'faq' %}active{% endif %}"
+               href="{{ url_for('faq') }}">
+              <i class="bi bi-question-circle me-1"></i>FAQ
+            </a>
+          </li>
+          <li class="nav-item ms-lg-2">
+            <a class="nav-link {% if request.endpoint == 'profile' %}active{% endif %}"
+               href="{{ url_for('profile') }}" title="Profile">
+              <i class="bi bi-person-circle me-1"></i>Profile
+            </a>
+          </li>
+          <!-- Dark mode toggle -->
+          <li class="nav-item ms-lg-1">
+            <button class="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                    id="themeToggle" title="Toggle dark mode">
+              <i class="bi bi-moon-stars" id="themeIcon"></i>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <!-- ───── FLASH MESSAGES ───── -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="container mt-2">
+        {% for category, message in messages %}
+          <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show" role="alert">
+            {{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <!-- ───── MAIN CONTENT ───── -->
+  <main class="flex-grow-1">
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- ───── FOOTER ───── -->
+  <footer class="site-footer mt-auto py-4">
+    <div class="container">
+      <div class="row g-4 align-items-start">
+        <div class="col-lg-4">
+          <div class="fw-bold fs-5 mb-2">✈️ Travel<span class="text-accent">AI</span></div>
+          <p class="text-muted small mb-0">
+            Your intelligent AI travel companion powered by<br />
+            <strong>IBM watsonx.ai</strong> Granite foundation models.
+          </p>
+        </div>
+        <div class="col-6 col-lg-2">
+          <div class="fw-semibold mb-2 small text-uppercase text-muted">Explore</div>
+          <ul class="list-unstyled small">
+            <li><a href="{{ url_for('index') }}" class="footer-link">Home</a></li>
+            <li><a href="{{ url_for('chat') }}" class="footer-link">AI Chat</a></li>
+            <li><a href="{{ url_for('itinerary') }}" class="footer-link">Itinerary</a></li>
+          </ul>
+        </div>
+        <div class="col-6 col-lg-2">
+          <div class="fw-semibold mb-2 small text-uppercase text-muted">Account</div>
+          <ul class="list-unstyled small">
+            <li><a href="{{ url_for('dashboard') }}" class="footer-link">Dashboard</a></li>
+            <li><a href="{{ url_for('trips') }}" class="footer-link">My Trips</a></li>
+            <li><a href="{{ url_for('profile') }}" class="footer-link">Profile</a></li>
+          </ul>
+        </div>
+        <div class="col-lg-4">
+          <div class="fw-semibold mb-2 small text-uppercase text-muted">Quick Plan</div>
+          <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ url_for('chat') }}" class="btn btn-sm btn-accent rounded-pill">
+              <i class="bi bi-stars me-1"></i>Plan My Trip
+            </a>
+            <a href="{{ url_for('faq') }}" class="btn btn-sm btn-outline-secondary rounded-pill">
+              <i class="bi bi-question-circle me-1"></i>FAQ
+            </a>
+          </div>
+        </div>
+      </div>
+      <hr class="my-3 opacity-10" />
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <p class="mb-0 text-muted small">
+          &copy; {{ now.year if now else 2024 }} TravelAI — Built with IBM watsonx.ai &amp; Flask
+        </p>
+        <p class="mb-0 text-muted small">
+          <i class="bi bi-shield-check me-1 text-success"></i>Secure &nbsp;
+          <i class="bi bi-leaf me-1 text-success"></i>Eco-Friendly &nbsp;
+          <i class="bi bi-globe me-1"></i>Global
+        </p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Scroll-to-top button -->
+  <button class="scroll-top-btn" id="scrollTopBtn" title="Back to top">
+    <i class="bi bi-arrow-up-short"></i>
+  </button>
+
+  <!-- Bootstrap 5 JS Bundle -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- Custom JS -->
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

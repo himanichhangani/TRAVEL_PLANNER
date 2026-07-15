@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}Travel Dashboard — Travel AI{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4 px-4">
+
+  <div class="page-header mb-4">
+    <h2 class="fw-bold mb-1"><i class="bi bi-speedometer2 me-2 text-primary"></i>My Travel Dashboard</h2>
+    <p class="text-muted mb-0">Your personalised travel command centre.</p>
+  </div>
+
+  <!-- ── KPI cards ── -->
+  <div class="row g-3 mb-4">
+    {% set kpis = [
+      ("bi-suitcase-fill","primary","Trips Planned", trips|length, "Total saved trips"),
+      ("bi-globe-americas","success","Destinations","{{ trips|map(attribute='destination')|list|unique|list|length }}","Unique places visited"),
+      ("bi-calendar-check","warning","Days Travelled","{{ trips|sum(attribute='duration'|int) if trips else 0 }}","Total travel days"),
+      ("bi-heart-fill","danger","Favourites","0","Saved destinations"),
+    ] %}
+    <div class="col-6 col-xl-3">
+      <div class="kpi-card bg-primary-soft">
+        <div class="kpi-icon text-primary"><i class="bi bi-suitcase-fill"></i></div>
+        <div class="kpi-value">{{ trips|length }}</div>
+        <div class="kpi-label">Trips Planned</div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="kpi-card bg-success-soft">
+        <div class="kpi-icon text-success"><i class="bi bi-globe-americas"></i></div>
+        <div class="kpi-value">{{ trips|map(attribute='destination')|list|unique|list|length }}</div>
+        <div class="kpi-label">Destinations</div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="kpi-card bg-warning-soft">
+        <div class="kpi-icon text-warning"><i class="bi bi-calendar-check"></i></div>
+        <div class="kpi-value">
+          {% set total_days = namespace(v=0) %}
+          {% for t in trips %}{% set total_days.v = total_days.v + (t.duration|int) %}{% endfor %}
+          {{ total_days.v }}
+        </div>
+        <div class="kpi-label">Days Planned</div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="kpi-card bg-danger-soft">
+        <div class="kpi-icon text-danger"><i class="bi bi-heart-fill"></i></div>
+        <div class="kpi-value" id="favCount">—</div>
+        <div class="kpi-label">Favourites</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4">
+
+    <!-- ── Recent Trips ── -->
+    <div class="col-lg-7">
+      <div class="card-glass p-4 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+          <h5 class="fw-bold mb-0"><i class="bi bi-suitcase me-2 text-primary"></i>Recent Trips</h5>
+          <a href="{{ url_for('trips') }}" class="btn btn-sm btn-outline-primary rounded-pill">View All</a>
+        </div>
+        {% if trips %}
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Destination</th>
+                <th>Duration</th>
+                <th>Budget</th>
+                <th>Date</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for trip in trips[-5:]|reverse %}
+              <tr>
+                <td><span class="fw-semibold">{{ trip.destination }}</span></td>
+                <td>{{ trip.duration }} days</td>
+                <td>
+                  <span class="badge
+                    {{ 'bg-success' if trip.budget == 'budget' else
+                       'bg-primary' if trip.budget == 'mid-range' else 'bg-warning text-dark' }}">
+                    {{ trip.budget|title }}
+                  </span>
+                </td>
+                <td class="text-muted small">{{ trip.created_at[:10] if trip.created_at else '—' }}</td>
+                <td>
+                  <a href="{{ url_for('chat') }}?q=Tell me more about {{ trip.destination }}"
+                     class="btn btn-xs btn-outline-secondary rounded-pill">
+                    <i class="bi bi-chat-dots"></i>
+                  </a>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="empty-state py-4">
+          <div class="empty-icon">🗺️</div>
+          <p class="text-muted mt-2">No trips planned yet.</p>
+          <a href="{{ url_for('itinerary') }}" class="btn btn-accent rounded-pill">Plan Your First Trip</a>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- ── Quick Actions + Budget overview ── -->
+    <div class="col-lg-5">
+      <div class="card-glass p-4 mb-4">
+        <h5 class="fw-bold mb-3"><i class="bi bi-lightning-charge me-2 text-warning"></i>Quick Actions</h5>
+        <div class="d-grid gap-2">
+          <a href="{{ url_for('chat') }}" class="btn btn-accent rounded-pill">
+            <i class="bi bi-chat-dots me-2"></i>Chat with AI
+          </a>
+          <a href="{{ url_for('itinerary') }}" class="btn btn-outline-primary rounded-pill">
+            <i class="bi bi-map me-2"></i>New Itinerary
+          </a>
+          <button class="btn btn-outline-success rounded-pill"
+                  onclick="askBudget()">
+            <i class="bi bi-cash-stack me-2"></i>Budget Planner
+          </button>
+          <button class="btn btn-outline-warning rounded-pill"
+                  onclick="askPacking()">
+            <i class="bi bi-suitcase me-2"></i>Packing List
+          </button>
+        </div>
+      </div>
+
+      <!-- Budget Level Distribution -->
+      <div class="card-glass p-4">
+        <h5 class="fw-bold mb-3"><i class="bi bi-pie-chart me-2 text-success"></i>Trip Budget Mix</h5>
+        {% set budget_count = namespace(b=0, m=0, l=0) %}
+        {% for t in trips %}
+          {% if t.budget == 'budget' %}{% set budget_count.b = budget_count.b + 1 %}
+          {% elif t.budget == 'luxury' %}{% set budget_count.l = budget_count.l + 1 %}
+          {% else %}{% set budget_count.m = budget_count.m + 1 %}{% endif %}
+        {% endfor %}
+        {% set total_t = trips|length or 1 %}
+        {% for label, val, color in [
+          ("Budget", budget_count.b, "success"),
+          ("Mid-Range", budget_count.m, "primary"),
+          ("Luxury", budget_count.l, "warning"),
+        ] %}
+        <div class="mb-3">
+          <div class="d-flex justify-content-between mb-1">
+            <span class="small fw-semibold">{{ label }}</span>
+            <span class="small text-muted">{{ val }} trip{{ 's' if val != 1 }}</span>
+          </div>
+          <div class="progress" style="height:8px;">
+            <div class="progress-bar bg-{{ color }}" style="width:{{ ((val / total_t) * 100)|round|int }}%"></div>
+          </div>
+        </div>
+        {% endfor %}
+        {% if not trips %}
+        <p class="text-muted small text-center mt-3">Plan trips to see your budget breakdown here.</p>
+        {% endif %}
+      </div>
+    </div>
+
+  </div><!-- /row -->
+
+  <!-- ── Destination Spotlight ── -->
+  <div class="row g-4 mt-2">
+    <div class="col-12">
+      <div class="card-glass p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <h5 class="fw-bold mb-0"><i class="bi bi-stars me-2 text-warning"></i>AI Travel Inspiration</h5>
+          <button class="btn btn-sm btn-outline-primary rounded-pill" onclick="loadInspiration()">
+            <i class="bi bi-arrow-repeat me-1"></i>Refresh
+          </button>
+        </div>
+        <div class="row g-3" id="inspirationCards">
+          {% set inspo = [
+            ("🗼","Paris, France","City of Love","Eiffel Tower, Louvre, Seine cruises","Romantic"),
+            ("🏯","Kyoto, Japan","Ancient Culture","Temples, geisha districts, bamboo groves","Cultural"),
+            ("🌿","Kerala, India","God's Own Country","Backwaters, tea gardens, Ayurveda","Nature"),
+            ("🏔️","Ladakh, India","Land of High Passes","Pangong Lake, monasteries, Khardung La","Adventure"),
+            ("🏝️","Maldives","Paradise Islands","Overwater bungalows, coral reefs, turquoise lagoons","Luxury"),
+            ("🏰","Rajasthan, India","Royal Heritage","Mehrangarh Fort, Jaipur palaces, Thar Desert","Heritage"),
+          ] %}
+          {% for emoji, dest, sub, desc, tag in inspo %}
+          <div class="col-sm-6 col-lg-4 col-xl-2">
+            <div class="inspo-card text-center p-3 rounded-3 card-hover"
+                 onclick="planDestination('{{ dest }}')">
+              <div class="inspo-emoji">{{ emoji }}</div>
+              <div class="fw-semibold small mt-2">{{ dest }}</div>
+              <div class="text-accent" style="font-size:.72rem;">{{ sub }}</div>
+              <div class="text-muted mt-1" style="font-size:.68rem;">{{ desc }}</div>
+              <span class="badge bg-light text-dark mt-2 small">{{ tag }}</span>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// Load favourite count
+fetch('/api/favorites').then(r => r.json()).then(data => {
+  document.getElementById('favCount').textContent = data.length;
+});
+
+function askBudget() {
+  window.location.href = "{{ url_for('chat') }}?q=" + encodeURIComponent("Help me plan a detailed budget for my next trip including flights, hotels, food and sightseeing");
+}
+function askPacking() {
+  window.location.href = "{{ url_for('chat') }}?q=" + encodeURIComponent("Generate a comprehensive packing checklist for my upcoming trip");
+}
+function planDestination(dest) {
+  window.location.href = "{{ url_for('chat') }}?q=" + encodeURIComponent(`Plan a complete trip to ${dest} with itinerary, budget, and tips`);
+}
+function loadInspiration() {
+  showToast('Refreshing inspiration…', 'info');
+}
+</script>
+{% endblock %}

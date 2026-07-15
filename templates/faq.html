@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}FAQ — Travel AI{% endblock %}
+
+{% block content %}
+<div class="container py-5">
+
+  <div class="page-header text-center mb-5">
+    <span class="section-badge">Help Centre</span>
+    <h1 class="page-title mt-2">Frequently Asked <span class="text-gradient">Questions</span></h1>
+    <p class="text-muted">Everything you need to know about AI Travel Planner.</p>
+  </div>
+
+  <!-- Search FAQ -->
+  <div class="row justify-content-center mb-5">
+    <div class="col-md-6">
+      <div class="input-icon-wrap">
+        <i class="bi bi-search input-icon"></i>
+        <input type="text" class="form-control input-with-icon" id="faqSearch"
+               placeholder="Search FAQs…" oninput="filterFAQ()" />
+      </div>
+    </div>
+  </div>
+
+  <!-- FAQ Accordion -->
+  <div class="row justify-content-center">
+    <div class="col-lg-8">
+      <div class="accordion faq-accordion" id="faqAccordion">
+        {% for faq in faqs %}
+        <div class="accordion-item faq-item mb-3" data-question="{{ faq.q|lower }}">
+          <h2 class="accordion-header">
+            <button class="accordion-button collapsed faq-btn" type="button"
+                    data-bs-toggle="collapse"
+                    data-bs-target="#faq-{{ loop.index }}"
+                    aria-expanded="false">
+              <i class="bi bi-question-circle-fill me-3 text-primary flex-shrink-0"></i>
+              {{ faq.q }}
+            </button>
+          </h2>
+          <div id="faq-{{ loop.index }}" class="accordion-collapse collapse"
+               data-bs-parent="#faqAccordion">
+            <div class="accordion-body text-muted">
+              {{ faq.a }}
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <!-- No results -->
+      <div id="noFaqResults" class="text-center py-4 d-none">
+        <div class="text-muted">No FAQs match your search. Ask our AI directly!</div>
+        <a href="{{ url_for('chat') }}" class="btn btn-accent mt-3 rounded-pill">
+          <i class="bi bi-chat-dots me-2"></i>Ask AI
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Still have questions? -->
+  <div class="text-center mt-5">
+    <div class="card-glass p-5 mx-auto" style="max-width:600px;">
+      <div class="fs-1 mb-3">🤖</div>
+      <h5 class="fw-bold mb-2">Still Have Questions?</h5>
+      <p class="text-muted mb-4">Our AI assistant is available 24/7 to answer any travel question you have.</p>
+      <a href="{{ url_for('chat') }}" class="btn btn-accent btn-lg rounded-pill px-5">
+        <i class="bi bi-chat-dots-fill me-2"></i>Chat with Travel AI
+      </a>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function filterFAQ() {
+  const q = document.getElementById('faqSearch').value.toLowerCase();
+  const items = document.querySelectorAll('.faq-item');
+  let visible = 0;
+  items.forEach(item => {
+    const matches = item.dataset.question.includes(q) || q === '';
+    item.style.display = matches ? '' : 'none';
+    if (matches) visible++;
+  });
+  document.getElementById('noFaqResults').classList.toggle('d-none', visible > 0);
+}
+</script>
+{% endblock %}

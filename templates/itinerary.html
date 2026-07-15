@@ -1,0 +1,697 @@
+{% extends "base.html" %}
+{% block title %}Itinerary Generator — Travel AI{% endblock %}
+
+{% block content %}
+<div class="container-lg py-4">
+
+  <!-- Page header -->
+  <div class="itin-page-header text-center mb-4">
+    <span class="section-badge">AI-Powered</span>
+    <h1 class="page-title mt-2 mb-1">Build Your Perfect <span class="text-gradient">Itinerary</span></h1>
+    <p class="text-muted">Configure your trip below — our IBM Granite AI will craft a complete day-by-day plan.</p>
+  </div>
+
+  <!-- ── Progress steps ── -->
+  <div class="itin-steps d-flex justify-content-center gap-0 mb-5">
+    {% for n, label, icon in [
+      ("1","Configure","bi-sliders"),
+      ("2","Generate","bi-stars"),
+      ("3","Explore","bi-map"),
+      ("4","Save","bi-bookmark-check"),
+    ] %}
+    <div class="itin-step {% if loop.first %}active{% endif %}" id="step-{{ n }}">
+      <div class="itin-step-circle">
+        <i class="bi {{ icon }}"></i>
+      </div>
+      <span class="itin-step-label">{{ label }}</span>
+      {% if not loop.last %}<div class="itin-step-line"></div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="row g-4 align-items-start">
+
+    <!-- ═══════ LEFT: FORM (sticky) ═══════ -->
+    <div class="col-lg-4">
+      <div class="card-glass itin-form-card" id="itinFormCard">
+        <div class="itin-form-header">
+          <i class="bi bi-sliders me-2 text-primary"></i>Trip Details
+          <span class="ms-auto badge bg-primary-soft text-primary" id="formCompletenessBadge">Fill form</span>
+        </div>
+        <div class="itin-form-body p-3">
+
+          <!-- Destination with autocomplete -->
+          <div class="mb-3">
+            <label class="form-label fw-semibold label-sm">
+              Destination <span class="text-danger">*</span>
+            </label>
+            <div class="input-icon-wrap position-relative">
+              <i class="bi bi-geo-alt input-icon"></i>
+              <input type="text" class="form-control input-with-icon" id="destination"
+                     placeholder="City, region or country…"
+                     autocomplete="off"
+                     oninput="onDestinationInput(this)"
+                     onfocus="showSuggestions()"
+                     onblur="hideSuggestions()" />
+              <div class="dest-suggestions" id="destSuggestions"></div>
+            </div>
+          </div>
+
+          <!-- Dates row -->
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <label class="form-label fw-semibold label-sm">Start Date</label>
+              <input type="date" class="form-control form-control-sm" id="startDate"
+                     oninput="updateFormBadge()" />
+            </div>
+            <div class="col-6">
+              <label class="form-label fw-semibold label-sm">Duration <span class="text-danger">*</span></label>
+              <div class="d-flex align-items-center gap-2">
+                <button class="btn btn-sm btn-outline-secondary px-2" onclick="stepDuration(-1)">−</button>
+                <span class="fw-bold text-center flex-grow-1" id="durationDisplay">7 Days</span>
+                <input type="hidden" id="duration" value="7" />
+                <button class="btn btn-sm btn-outline-secondary px-2" onclick="stepDuration(1)">+</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Group type -->
+          <div class="mb-3">
+            <label class="form-label fw-semibold label-sm">Travelling As</label>
+            <div class="travel-type-grid">
+              {% for val, label, icon, sub in [
+                ("solo","Solo","🧍","Just me"),
+                ("couple","Couple","💑","Romantic"),
+                ("family","Family","👨‍👩‍👧","Kids too"),
+                ("group","Group","👥","5+ people"),
+              ] %}
+              <label class="travel-type-card">
+                <input type="radio" name="groupType" value="{{ val }}"
+                       {{ 'checked' if val == 'solo' }} onchange="updateFormBadge()" />
+                <span class="ttc-inner">
+                  <span class="ttc-icon">{{ icon }}</span>
+                  <span class="ttc-label">{{ label }}</span>
+                  <span class="ttc-sub">{{ sub }}</span>
+                </span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+
+          <!-- Budget -->
+          <div class="mb-3">
+            <label class="form-label fw-semibold label-sm d-flex justify-content-between">
+              Budget Level
+              <span class="text-muted" id="budgetHint" style="font-weight:400;font-size:.78rem;">Mid-Range selected</span>
+            </label>
+            <div class="budget-slider-wrap">
+              <input type="range" class="budget-range" id="budgetRange" min="0" max="2" step="1" value="1"
+                     oninput="onBudgetChange(this.value)" />
+              <div class="budget-labels">
+                <span class="{% if True %}active{% endif %}">💵 Budget</span>
+                <span class="active-marker" id="budgetDot"></span>
+                <span>💳 Mid</span>
+                <span>💎 Luxury</span>
+              </div>
+            </div>
+            <input type="hidden" id="budgetLevel" value="mid-range" />
+          </div>
+
+          <!-- Interests -->
+          <div class="mb-3">
+            <label class="form-label fw-semibold label-sm d-flex justify-content-between">
+              Interests
+              <button class="btn-link-sm" onclick="clearInterests()">Clear</button>
+            </label>
+            <div class="interests-grid">
+              {% for val, icon in [
+                ("Adventure","🎒"),("Beach","🏖️"),("Heritage","🏰"),("Wildlife","🐘"),
+                ("Food","🍜"),("Shopping","🛍️"),("Mountains","🏔️"),("Pilgrimage","🛕"),
+                ("Nightlife","🎉"),("Photography","📸"),("Yoga","🧘"),("Eco-Tourism","🌱"),
+              ] %}
+              <label class="interest-chip">
+                <input type="checkbox" value="{{ val }}" class="interest-cb"
+                       onchange="updateFormBadge()" />
+                <span>{{ icon }} {{ val }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+
+          <!-- Extra notes -->
+          <div class="mb-3">
+            <label class="form-label fw-semibold label-sm">
+              Special Requests <span class="text-muted fw-normal">(optional)</span>
+            </label>
+            <textarea class="form-control form-control-sm" id="specialRequests" rows="2"
+                      placeholder="e.g. wheelchair accessible, vegetarian only, anniversary trip…"></textarea>
+          </div>
+
+          <!-- Generate button -->
+          <button class="btn btn-accent w-100 btn-lg rounded-pill fw-bold" id="generateBtn"
+                  onclick="generateItinerary()">
+            <i class="bi bi-stars me-2"></i>Generate AI Itinerary
+          </button>
+
+          <!-- Sample trip chips -->
+          <div class="mt-3">
+            <div class="label-sm text-muted mb-2">Try a sample:</div>
+            <div class="d-flex flex-wrap gap-1">
+              {% for s in [
+                "7-day Paris trip","5-day Goa getaway",
+                "10-day Rajasthan tour","4-day Kerala backwaters",
+                "6-day Japan heritage","3-day Manali adventure",
+              ] %}
+              <button class="sample-chip" onclick="sampleItinerary('{{ s }}')">{{ s }}</button>
+              {% endfor %}
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════ RIGHT: RESULT PANEL ═══════ -->
+    <div class="col-lg-8">
+
+      <!-- ── Placeholder ── -->
+      <div id="itineraryPlaceholder"
+           class="card-glass d-flex flex-column justify-content-center align-items-center text-center"
+           style="min-height:480px; padding:48px 32px;">
+        <div class="placeholder-icon mb-3">🗺️</div>
+        <h5 class="fw-bold mb-2">Your Itinerary Will Appear Here</h5>
+        <p class="text-muted mb-4">
+          Fill in your trip details on the left and click<br />
+          <strong>Generate AI Itinerary</strong> to get started.
+        </p>
+        <!-- Feature highlights -->
+        <div class="row g-3 w-100 text-start">
+          {% for icon, color, text in [
+            ("bi-calendar-check","primary","Day-wise schedule: morning, afternoon & evening"),
+            ("bi-cash-stack","success","Detailed budget breakdown per category"),
+            ("bi-building","warning","Hotel recommendations by budget tier"),
+            ("bi-map","info","Transportation tips and local transport guide"),
+          ] %}
+          <div class="col-sm-6">
+            <div class="d-flex align-items-start gap-2">
+              <i class="bi {{ icon }} text-{{ color }} mt-1"></i>
+              <small class="text-muted">{{ text }}</small>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- ── Loading state ── -->
+      <div id="itineraryLoading" class="card-glass text-center d-none" style="padding:48px 32px;">
+        <div class="ai-loading-animation mb-4">
+          <div class="loading-ring"></div>
+          <div class="loading-ring ring2"></div>
+          <div class="loading-ring ring3"></div>
+          <div class="loading-text">✈️</div>
+        </div>
+        <h5 class="fw-semibold mb-2">Crafting Your Itinerary…</h5>
+        <p class="text-muted small" id="loadingMsg">Analysing destination highlights…</p>
+
+        <!-- Step-by-step progress -->
+        <div class="loading-steps mt-4">
+          {% for step in ["Researching destination","Curating attractions","Planning daily schedule","Adding restaurants","Estimating budget","Finalising your plan"] %}
+          <div class="loading-step" id="lstep-{{ loop.index }}">
+            <i class="bi bi-circle text-muted me-2"></i>{{ step }}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- ── Result ── -->
+      <div id="itineraryResult" class="d-none">
+
+        <!-- Result header -->
+        <div class="card-glass mb-3 p-3">
+          <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+            <div>
+              <h5 class="fw-bold mb-1" id="resultTitle">Your Itinerary</h5>
+              <div class="d-flex flex-wrap gap-2" id="resultTags"></div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+              <button class="btn btn-sm btn-accent rounded-pill" onclick="saveTrip()">
+                <i class="bi bi-bookmark-plus me-1"></i>Save
+              </button>
+              <button class="btn btn-sm btn-outline-success rounded-pill" onclick="copyItinerary()">
+                <i class="bi bi-clipboard me-1"></i>Copy
+              </button>
+              <button class="btn btn-sm btn-outline-info rounded-pill" onclick="downloadItinerary()">
+                <i class="bi bi-download me-1"></i>Download
+              </button>
+              <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="printItinerary()">
+                <i class="bi bi-printer me-1"></i>Print
+              </button>
+              <button class="btn btn-sm btn-outline-warning rounded-pill" onclick="regenerateItinerary()">
+                <i class="bi bi-arrow-clockwise me-1"></i>Regenerate
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Day navigation tabs -->
+        <div class="day-nav-wrap mb-3" id="dayNavWrap" style="display:none;">
+          <div class="day-nav-scroll">
+            <button class="day-nav-btn active" onclick="showAllDays(this)">
+              <i class="bi bi-list me-1"></i>All Days
+            </button>
+            <div id="dayTabs"></div>
+          </div>
+        </div>
+
+        <!-- Budget summary bar -->
+        <div class="budget-summary-bar card-glass mb-3 p-3" id="budgetSummaryBar" style="display:none;">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="fw-semibold small">
+              <i class="bi bi-cash-stack me-1 text-success"></i>Estimated Budget Summary
+            </span>
+            <button class="btn-link-sm" onclick="document.getElementById('budgetSummaryBar').style.display='none'">
+              <i class="bi bi-x"></i>
+            </button>
+          </div>
+          <div class="row g-2" id="budgetSummaryCells"></div>
+        </div>
+
+        <!-- Itinerary content -->
+        <div class="card-glass p-4" id="itineraryContentWrap">
+          <div class="itinerary-content" id="itineraryContent"></div>
+        </div>
+
+        <!-- Post-generation action cards -->
+        <div class="row g-3 mt-1">
+          {% for icon, color, title, desc, q in [
+            ("bi-cash-stack","success","Budget Breakdown","Get full cost estimate","Get a detailed budget breakdown for my itinerary"),
+            ("bi-cloud-sun-fill","info","Weather & Season","Best time to visit","What is the best time to visit and weather forecast"),
+            ("bi-suitcase-fill","warning","Packing Checklist","Generate smart list","Generate a smart packing checklist for this trip"),
+            ("bi-shield-check","danger","Safety & Tips","Travel advisory","Travel safety tips and important contacts for this destination"),
+          ] %}
+          <div class="col-6 col-lg-3">
+            <button class="post-action-card w-100" onclick="chatAbout('{{ q }}')">
+              <i class="bi {{ icon }} text-{{ color }} post-action-icon"></i>
+              <div class="fw-semibold small mt-2">{{ title }}</div>
+              <div class="post-action-sub">{{ desc }}</div>
+            </button>
+          </div>
+          {% endfor %}
+        </div>
+
+      </div><!-- /itineraryResult -->
+    </div><!-- /col-lg-8 -->
+
+  </div><!-- /row -->
+</div><!-- /container -->
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// ── Globals ──
+const POPULAR_DESTINATIONS = [
+  'Paris, France','Goa, India','Bali, Indonesia','Tokyo, Japan','Rajasthan, India',
+  'Maldives','Kerala, India','Manali, India','Ladakh, India','Dubai, UAE',
+  'London, UK','New York, USA','Rome, Italy','Barcelona, Spain','Istanbul, Turkey',
+  'Santorini, Greece','Bangkok, Thailand','Singapore','Sydney, Australia',
+  'Cairo, Egypt','Kyoto, Japan','Jaipur, India','Mumbai, India','Shimla, India',
+  'Ooty, India','Coorg, India','Munnar, India','Andaman Islands, India',
+  'Varanasi, India','Agra, India','Rishikesh, India','Pushkar, India',
+];
+
+const BUDGET_MAP = ['budget','mid-range','luxury'];
+let lastGeneratedData = null;
+let allDayBlocks = [];
+
+// ── Duration stepper ──
+function stepDuration(delta) {
+  const inp = document.getElementById('duration');
+  const disp = document.getElementById('durationDisplay');
+  let val = parseInt(inp.value) + delta;
+  val = Math.max(1, Math.min(30, val));
+  inp.value = val;
+  disp.textContent = `${val} Day${val !== 1 ? 's' : ''}`;
+  updateFormBadge();
+}
+
+// ── Budget slider ──
+function onBudgetChange(v) {
+  const labels = ['Budget','Mid-Range','Luxury'];
+  const hints  = ['Saving money & value stays','Comfortable & balanced','Premium & exclusive experiences'];
+  document.getElementById('budgetLevel').value = BUDGET_MAP[v];
+  document.getElementById('budgetHint').textContent = hints[v];
+  // Colour the track
+  const pct = (v / 2) * 100;
+  document.getElementById('budgetRange').style.setProperty('--pct', pct + '%');
+  updateFormBadge();
+}
+
+// ── Destination autocomplete ──
+function onDestinationInput(el) {
+  const q = el.value.trim().toLowerCase();
+  const box = document.getElementById('destSuggestions');
+  if (!q || q.length < 2) { box.innerHTML = ''; box.style.display = 'none'; return; }
+  const matches = POPULAR_DESTINATIONS.filter(d => d.toLowerCase().includes(q)).slice(0, 6);
+  if (!matches.length) { box.style.display = 'none'; return; }
+  box.innerHTML = matches.map(m =>
+    `<div class="dest-suggestion-item" onmousedown="pickDestination('${m}')">${highlightMatch(m, q)}</div>`
+  ).join('');
+  box.style.display = 'block';
+  updateFormBadge();
+}
+
+function highlightMatch(text, q) {
+  const idx = text.toLowerCase().indexOf(q);
+  if (idx < 0) return text;
+  return text.slice(0, idx)
+    + `<strong>${text.slice(idx, idx + q.length)}</strong>`
+    + text.slice(idx + q.length);
+}
+
+function pickDestination(dest) {
+  document.getElementById('destination').value = dest;
+  document.getElementById('destSuggestions').style.display = 'none';
+  updateFormBadge();
+}
+
+function showSuggestions() {
+  onDestinationInput(document.getElementById('destination'));
+}
+function hideSuggestions() {
+  setTimeout(() => {
+    const box = document.getElementById('destSuggestions');
+    if (box) box.style.display = 'none';
+  }, 200);
+}
+
+// ── Form completeness badge ──
+function updateFormBadge() {
+  const dest     = document.getElementById('destination').value.trim();
+  const duration = document.getElementById('duration').value;
+  const interests = [...document.querySelectorAll('.interest-cb:checked')].length;
+  let score = 0;
+  if (dest)       score++;
+  if (duration)   score++;
+  if (interests)  score++;
+  if (document.getElementById('startDate').value) score++;
+  const labels = ['Fill form','Getting there…','Almost ready!','Ready to generate! 🎉'];
+  const badge = document.getElementById('formCompletenessBadge');
+  if (badge) badge.textContent = labels[Math.min(score, 3)];
+}
+
+function clearInterests() {
+  document.querySelectorAll('.interest-cb').forEach(c => c.checked = false);
+  updateFormBadge();
+}
+
+// ── Progress steps ──
+function setStep(n) {
+  document.querySelectorAll('.itin-step').forEach((s, i) => {
+    s.classList.toggle('active', i + 1 === n);
+    s.classList.toggle('done',   i + 1 < n);
+  });
+}
+
+// ── Generate itinerary ──
+function generateItinerary() {
+  const destination = document.getElementById('destination').value.trim();
+  if (!destination) {
+    showToast('Please enter a destination.', 'warning');
+    document.getElementById('destination').focus();
+    document.getElementById('destination').classList.add('shake');
+    setTimeout(() => document.getElementById('destination').classList.remove('shake'), 500);
+    return;
+  }
+
+  const duration      = document.getElementById('duration').value;
+  const startDate     = document.getElementById('startDate').value;
+  const groupType     = document.querySelector('input[name="groupType"]:checked')?.value || 'solo';
+  const budgetLevel   = document.getElementById('budgetLevel').value;
+  const interests     = [...document.querySelectorAll('.interest-cb:checked')].map(c => c.value);
+  const specialNotes  = document.getElementById('specialRequests').value.trim();
+
+  // Save for regeneration
+  lastGeneratedData = { destination, duration, startDate, groupType, budgetLevel, interests, specialNotes };
+
+  showLoadingState();
+  setStep(2);
+
+  fetch('/api/generate-itinerary', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      destination, duration, start_date: startDate,
+      group_type: groupType, budget: budgetLevel,
+      interests, notes: specialNotes
+    })
+  })
+  .then(r => r.json())
+  .then(data => {
+    hideLoadingState();
+    if (data.error) {
+      showToast(data.error, 'danger');
+      setStep(1);
+      return;
+    }
+    renderItinerary(data.itinerary, { destination, duration, startDate, groupType, budgetLevel, interests });
+    setStep(3);
+    window._lastTripData = { destination, duration, budget: budgetLevel, start_date: startDate };
+    showToast('Itinerary ready! ✈️', 'success');
+    document.getElementById('itineraryResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  })
+  .catch(() => {
+    hideLoadingState();
+    showToast('Error generating itinerary. Please try again.', 'danger');
+    setStep(1);
+  });
+}
+
+// ── Loading state ──
+let loadingStepTimer = null;
+function showLoadingState() {
+  document.getElementById('itineraryPlaceholder').classList.add('d-none');
+  document.getElementById('itineraryResult').classList.add('d-none');
+  document.getElementById('itineraryLoading').classList.remove('d-none');
+  document.getElementById('generateBtn').disabled = true;
+
+  // Animate loading steps
+  const steps = document.querySelectorAll('.loading-step');
+  let idx = 0;
+  steps.forEach(s => {
+    s.querySelector('i').className = 'bi bi-circle text-muted me-2';
+  });
+  loadingStepTimer = setInterval(() => {
+    if (idx > 0) {
+      const prev = steps[idx - 1];
+      if (prev) {
+        prev.querySelector('i').className = 'bi bi-check-circle-fill text-success me-2';
+      }
+    }
+    if (idx < steps.length) {
+      const curr = steps[idx];
+      if (curr) {
+        curr.querySelector('i').className = 'bi bi-arrow-right-circle-fill text-primary me-2';
+        curr.classList.add('active-step');
+      }
+    }
+    idx++;
+    if (idx >= steps.length) clearInterval(loadingStepTimer);
+  }, 900);
+}
+
+function hideLoadingState() {
+  clearInterval(loadingStepTimer);
+  document.getElementById('itineraryLoading').classList.add('d-none');
+  document.getElementById('generateBtn').disabled = false;
+  // Reset steps
+  document.querySelectorAll('.loading-step').forEach(s => {
+    s.querySelector('i').className = 'bi bi-circle text-muted me-2';
+    s.classList.remove('active-step');
+  });
+}
+
+// ── Render itinerary ──
+function renderItinerary(text, meta) {
+  // Title and meta tags
+  document.getElementById('resultTitle').textContent =
+    `${meta.duration}-Day ${meta.destination} Itinerary`;
+
+  const tagsEl = document.getElementById('resultTags');
+  const tagData = [
+    { icon:'bi-people', text: meta.groupType },
+    { icon:'bi-wallet2', text: meta.budgetLevel },
+    ...(meta.startDate ? [{ icon:'bi-calendar3', text: meta.startDate }] : []),
+    ...(meta.interests.length ? [{ icon:'bi-tags', text: meta.interests.slice(0,2).join(', ') }] : []),
+  ];
+  tagsEl.innerHTML = tagData.map(t =>
+    `<span class="result-tag"><i class="bi ${t.icon} me-1"></i>${t.text}</span>`
+  ).join('');
+
+  // Render markdown
+  document.getElementById('itineraryContent').innerHTML = renderMarkdown(text);
+
+  // Build day navigation tabs
+  buildDayTabs(text, meta.duration);
+
+  // Extract & show budget summary
+  extractBudgetSummary(text);
+
+  document.getElementById('itineraryResult').classList.remove('d-none');
+}
+
+// ── Day navigation tabs ──
+function buildDayTabs(text, totalDays) {
+  const dayRegex = /day\s*(\d+)/gi;
+  const dayNums  = new Set();
+  let m;
+  while ((m = dayRegex.exec(text)) !== null) dayNums.add(parseInt(m[1]));
+
+  const navWrap = document.getElementById('dayNavWrap');
+  const tabsContainer = document.getElementById('dayTabs');
+
+  if (dayNums.size < 2) { navWrap.style.display = 'none'; return; }
+
+  const sorted = [...dayNums].sort((a, b) => a - b);
+  tabsContainer.innerHTML = sorted.map(n =>
+    `<button class="day-nav-btn" onclick="jumpToDay(${n}, this)">Day ${n}</button>`
+  ).join('');
+  navWrap.style.display = 'block';
+
+  // Store day heading elements for tab jumping
+  setTimeout(() => {
+    allDayBlocks = [];
+    document.querySelectorAll('#itineraryContent h3, #itineraryContent h4, #itineraryContent strong').forEach(el => {
+      if (/day\s*\d+/i.test(el.textContent)) allDayBlocks.push(el);
+    });
+  }, 100);
+}
+
+function jumpToDay(n, btn) {
+  document.querySelectorAll('.day-nav-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+
+  // Find the heading that matches "Day N" and scroll to it
+  const content = document.getElementById('itineraryContent');
+  const allEls  = content.querySelectorAll('*');
+  for (const el of allEls) {
+    if (new RegExp(`^day\\s*${n}\\b`, 'i').test(el.textContent.trim())) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      el.classList.add('day-highlight');
+      setTimeout(() => el.classList.remove('day-highlight'), 2000);
+      break;
+    }
+  }
+}
+
+function showAllDays(btn) {
+  document.querySelectorAll('.day-nav-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('itineraryContentWrap').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ── Budget summary extraction ──
+function extractBudgetSummary(text) {
+  // Try to extract table rows that look like budget items
+  const categories = {
+    'Flight': null, 'Hotel': null, 'Food': null,
+    'Transport': null, 'Sightseeing': null, 'Misc': null
+  };
+  let found = false;
+
+  // Look for patterns like: | Hotels | $xxx | or Hotel: $xxx
+  const rows = text.split('\n');
+  rows.forEach(row => {
+    Object.keys(categories).forEach(cat => {
+      const re = new RegExp(cat + '[^|\\n]*\\|?\\s*([\\$₹€£][\\d,]+[\\s\\-–]+[\\$₹€£][\\d,]+|[\\$₹€£][\\d,]+)', 'i');
+      const m  = row.match(re);
+      if (m && !categories[cat]) { categories[cat] = m[1].trim(); found = true; }
+    });
+  });
+
+  const bar  = document.getElementById('budgetSummaryBar');
+  const cells = document.getElementById('budgetSummaryCells');
+  if (!found) { bar.style.display = 'none'; return; }
+
+  cells.innerHTML = Object.entries(categories)
+    .filter(([, v]) => v)
+    .map(([k, v]) => `
+      <div class="col-6 col-md-4">
+        <div class="budget-cell">
+          <div class="budget-cell-label">${k}</div>
+          <div class="budget-cell-value">${v}</div>
+        </div>
+      </div>
+    `).join('');
+  bar.style.display = 'block';
+}
+
+// ── Action buttons ──
+function saveTrip() {
+  const d = window._lastTripData || {};
+  if (!d.destination) { showToast('Generate an itinerary first.', 'warning'); return; }
+  fetch('/api/save-trip', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(d)
+  }).then(r => r.json()).then(data => {
+    showToast(data.message || 'Trip saved!', 'success');
+    setStep(4);
+  });
+}
+
+function copyItinerary() {
+  const text = document.getElementById('itineraryContent').innerText;
+  navigator.clipboard.writeText(text).then(() => showToast('Copied to clipboard!', 'success'));
+}
+
+function downloadItinerary() {
+  const title   = document.getElementById('resultTitle').textContent;
+  const content = document.getElementById('itineraryContent').innerText;
+  const text    = `${title}\nGenerated by AI Travel Planner\n${'='.repeat(50)}\n\n${content}`;
+  const blob = new Blob([text], { type: 'text/plain' });
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = title.replace(/\s+/g, '-').toLowerCase() + '.txt';
+  a.click();
+  showToast('Downloaded!', 'success');
+}
+
+function printItinerary() { window.print(); }
+
+function regenerateItinerary() {
+  if (!lastGeneratedData) { showToast('No itinerary to regenerate.', 'warning'); return; }
+  showToast('Regenerating with fresh ideas…', 'info');
+  generateItinerary();
+}
+
+function chatAbout(q) {
+  const dest = document.getElementById('destination').value.trim();
+  window.location.href = "{{ url_for('chat') }}?q=" + encodeURIComponent(dest ? `${q} for ${dest}` : q);
+}
+
+// ── Sample itinerary shortcut ──
+function sampleItinerary(sample) {
+  const daysMatch = sample.match(/(\d+)-day/i);
+  let dest = sample
+    .replace(/^\d+-day\s+/i, '')
+    .replace(/ trip$| tour$| getaway$| backwaters$| heritage$| adventure$/, '')
+    .trim();
+  dest = dest.charAt(0).toUpperCase() + dest.slice(1);
+  document.getElementById('destination').value = dest;
+  if (daysMatch) {
+    document.getElementById('duration').value = daysMatch[1];
+    document.getElementById('durationDisplay').textContent = `${daysMatch[1]} Days`;
+  }
+  updateFormBadge();
+  generateItinerary();
+}
+
+// ── Init ──
+document.addEventListener('DOMContentLoaded', () => {
+  onBudgetChange(1); // default mid-range
+  updateFormBadge();
+  // Set min date for start date to today
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('startDate').min = today;
+});
+</script>
+{% endblock %}

@@ -1,0 +1,737 @@
+{% extends "base.html" %}
+{% block title %}AI Chat — Travel Planner{% endblock %}
+{% block body_class %}chat-page{% endblock %}
+
+{% block content %}
+<div class="chat-layout d-flex w-100 h-100">
+
+  <!-- ═══════ SIDEBAR ═══════ -->
+  <aside class="chat-sidebar d-none d-lg-flex flex-column" id="chatSidebar">
+
+    <!-- New itinerary CTA -->
+    <div class="sidebar-top p-3 pb-0">
+      <a href="{{ url_for('itinerary') }}" class="btn btn-accent w-100 rounded-pill mb-3">
+        <i class="bi bi-map me-2"></i>Build Itinerary
+      </a>
+
+      <!-- Category filter tabs -->
+      <div class="sidebar-label">Browse by Topic</div>
+      <div class="category-tabs mb-3" id="categoryTabs">
+        {% set cats = [
+          ("all","All","bi-grid-fill"),
+          ("destinations","Destinations","bi-geo-alt-fill"),
+          ("budget","Budget","bi-cash-stack"),
+          ("hotels","Hotels","bi-building"),
+          ("transport","Transport","bi-airplane-fill"),
+          ("food","Food","bi-egg-fried"),
+          ("safety","Safety","bi-shield-check"),
+          ("packing","Packing","bi-suitcase-fill"),
+        ] %}
+        {% for id, label, icon in cats %}
+        <button class="cat-tab {% if id == 'all' %}active{% endif %}"
+                data-cat="{{ id }}" onclick="filterCategory('{{ id }}', this)">
+          <i class="bi {{ icon }}"></i> {{ label }}
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Quick prompts (filterable by category) -->
+    <div class="flex-grow-1 overflow-auto px-3">
+      <div class="sidebar-label">Quick Prompts</div>
+      <div id="promptList">
+        {% set prompts = [
+          ("all destinations","✈️","Plan a 5-day Paris trip"),
+          ("all destinations","🏖️","Best beaches in India"),
+          ("all destinations","🏔️","Himalayas trekking guide"),
+          ("all destinations","🛕","Spiritual India tour"),
+          ("all destinations","🐘","Kerala wildlife safari"),
+          ("all destinations","💑","Romantic Maldives getaway"),
+          ("all destinations","🌿","Bali cultural experience"),
+          ("all destinations","🏯","Japan heritage tour"),
+          ("budget","💰","Budget trip to Europe under $1000"),
+          ("budget","💳","Mid-range Thailand trip cost"),
+          ("budget","💎","Luxury Dubai experience"),
+          ("budget","✂️","Save money on flights"),
+          ("hotels","🏨","Best luxury hotels in Paris"),
+          ("hotels","🛏️","Budget hostels in Southeast Asia"),
+          ("hotels","🏡","Boutique stays in Rajasthan"),
+          ("transport","🚂","India trains vs flights"),
+          ("transport","🚌","Eurail pass worth it?"),
+          ("transport","🚗","Road trip route planning"),
+          ("food","🍜","Must-try street food in Bangkok"),
+          ("food","🍕","Food tour in Naples"),
+          ("food","🥘","Best restaurants in Mumbai"),
+          ("safety","🛡️","Travel insurance guide"),
+          ("safety","⚠️","Solo female travel safety tips"),
+          ("safety","🏥","Medical precautions abroad"),
+          ("packing","🧳","Packing list for 2-week Europe"),
+          ("packing","🌧️","Monsoon travel packing guide"),
+          ("packing","❄️","Winter trip packing checklist"),
+        ] %}
+        {% for cats_str, icon, prompt in prompts %}
+        <button class="quick-prompt-btn w-100 text-start mb-1"
+                data-cats="{{ cats_str }}"
+                onclick="sendQuickPrompt('{{ prompt }}')">
+          <span class="prompt-icon">{{ icon }}</span>
+          <span class="prompt-text">{{ prompt }}</span>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Sidebar footer -->
+    <div class="sidebar-footer px-3 pb-3 pt-2">
+      <div class="sidebar-label">Actions</div>
+      <button class="sidebar-action-btn w-100 mb-1" onclick="clearChat()">
+        <i class="bi bi-trash3 me-2"></i>Clear Chat
+      </button>
+      <button class="sidebar-action-btn w-100 mb-2" onclick="downloadChat()">
+        <i class="bi bi-download me-2"></i>Export Chat
+      </button>
+      <a href="{{ url_for('trips') }}" class="sidebar-action-btn w-100 mb-1 text-decoration-none d-block">
+        <i class="bi bi-suitcase me-2"></i>My Trips
+      </a>
+      <!-- Model badge -->
+      <div class="model-badge mt-2">
+        <span class="status-dot me-1"></span>
+        IBM Granite · watsonx.ai
+      </div>
+    </div>
+  </aside>
+
+  <!-- ═══════ CHAT MAIN ═══════ -->
+  <div class="chat-main d-flex flex-column flex-grow-1 min-w-0">
+
+    <!-- Chat header -->
+    <div class="chat-header d-flex align-items-center justify-content-between px-3 px-lg-4 py-2">
+      <div class="d-flex align-items-center gap-3">
+        <!-- Mobile sidebar toggle -->
+        <button class="btn btn-sm btn-icon-ghost d-lg-none" onclick="toggleSidebar()" title="Menu">
+          <i class="bi bi-layout-sidebar"></i>
+        </button>
+        <div class="ai-avatar">
+          <i class="bi bi-robot"></i>
+          <span class="avatar-pulse"></span>
+        </div>
+        <div>
+          <div class="fw-semibold lh-1">Travel AI Assistant</div>
+          <div class="d-flex align-items-center gap-1 mt-1">
+            <span class="status-dot"></span>
+            <small class="text-muted" id="aiStatusText">Online · IBM Granite</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex align-items-center gap-2">
+        <!-- Message count badge -->
+        <span class="msg-count-badge d-none d-sm-inline" id="msgCountBadge">0 messages</span>
+        <!-- Search toggle -->
+        <button class="btn btn-sm btn-icon-ghost" id="searchToggleBtn"
+                onclick="toggleSearch()" title="Search in chat">
+          <i class="bi bi-search"></i>
+        </button>
+        <!-- Clear chat -->
+        <button class="btn btn-sm btn-icon-ghost text-danger" onclick="clearChat()" title="Clear chat">
+          <i class="bi bi-trash3"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- In-chat search bar (hidden by default) -->
+    <div class="chat-search-bar" id="chatSearchBar" style="display:none;">
+      <div class="d-flex align-items-center gap-2 px-4 py-2">
+        <i class="bi bi-search text-muted"></i>
+        <input type="text" id="chatSearchInput" class="chat-search-input flex-grow-1"
+               placeholder="Search messages…" oninput="searchMessages(this.value)" />
+        <span class="text-muted small" id="searchResultCount"></span>
+        <button class="btn btn-sm btn-icon-ghost" onclick="toggleSearch()">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Messages area — flex grow/scroll handled entirely by CSS (not Bootstrap utils) ── -->
+    <div class="chat-messages px-2 px-lg-3 py-3" id="chatMessages">
+
+      <!-- Welcome card -->
+      <div class="welcome-card" id="welcomeMsg">
+        <div class="welcome-ai-icon">
+          <i class="bi bi-robot"></i>
+          <span class="avatar-pulse"></span>
+        </div>
+        <h5 class="fw-bold mt-3 mb-1">Hi! I'm Travel AI 👋</h5>
+        <p class="text-muted small mb-4">
+          Your smart travel companion powered by IBM watsonx.ai Granite.<br />
+          Ask me anything about travel — I'm here to help!
+        </p>
+        <!-- Capability chips -->
+        <div class="welcome-chips mb-4">
+          {% for emoji, label, q in [
+            ("🗺️","Plan a trip","Plan a perfect 7-day trip for me"),
+            ("💰","Budget help","How much does a trip to Japan cost?"),
+            ("🏨","Find hotels","Best hotels in Bali for couples"),
+            ("🧳","Packing list","What should I pack for a beach trip?"),
+            ("🛡️","Safety tips","Travel safety tips for solo travelers"),
+            ("✈️","Visa info","Do I need a visa to visit Europe from India?"),
+          ] %}
+          <button class="welcome-chip" onclick="sendQuickPrompt('{{ q }}')">
+            {{ emoji }} {{ label }}
+          </button>
+          {% endfor %}
+        </div>
+        <p class="text-muted" style="font-size:.8rem;">
+          <i class="bi bi-lightbulb me-1 text-warning"></i>
+          <em>Tip: Use the sidebar prompts or type your question below. Press <kbd>Enter</kbd> to send.</em>
+        </p>
+      </div>
+
+      <!-- Injected history messages -->
+      {% for msg in chat_history %}
+      <div class="message-row {{ msg.role }}" data-msg-id="{{ loop.index }}">
+        {% if msg.role == 'assistant' %}
+        <div class="msg-avatar ai-avatar"><i class="bi bi-robot"></i></div>
+        {% endif %}
+        <div class="msg-bubble">
+          <div class="msg-content history-msg" data-raw="{{ msg.content | e }}">{{ msg.content }}</div>
+          <div class="msg-footer">
+            <span class="msg-time">{{ msg.timestamp }}</span>
+            {% if msg.role == 'assistant' %}
+            <div class="msg-actions">
+              <button class="msg-action-btn" title="Copy" onclick="copyMessage(this)">
+                <i class="bi bi-clipboard"></i>
+              </button>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+        {% if msg.role == 'user' %}
+        <div class="msg-avatar user-avatar"><i class="bi bi-person"></i></div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Typing indicator -->
+    <div class="typing-indicator px-3 px-lg-4 pb-2" id="typingIndicator" style="display:none;">
+      <div class="d-flex align-items-center gap-2">
+        <div class="ai-avatar sm"><i class="bi bi-robot"></i></div>
+        <div class="typing-bubble">
+          <div class="typing-dots"><span></span><span></span><span></span></div>
+        </div>
+        <small class="text-muted" id="typingText">Travel AI is thinking…</small>
+      </div>
+    </div>
+
+    <!-- Suggested follow-up chips (shown after AI responds) -->
+    <div class="followup-area px-3 px-lg-4 pb-2" id="followupArea" style="display:none;">
+      <div class="followup-label">
+        <i class="bi bi-lightbulb me-1 text-warning"></i>
+        <small class="text-muted fw-semibold">Suggested follow-ups:</small>
+      </div>
+      <div class="followup-chips" id="followupChips"></div>
+    </div>
+
+    <!-- ── Input area ── -->
+    <div class="chat-input-area px-3 px-lg-4 pt-2 pb-3">
+      <div class="chat-input-wrapper">
+
+        <!-- Input row -->
+        <div class="d-flex align-items-end gap-2">
+          <div class="chat-input-box flex-grow-1">
+            <textarea id="chatInput" class="chat-textarea" rows="1"
+                      placeholder="Ask anything about travel…"
+                      maxlength="2000"
+                      onkeydown="handleChatKey(event)"
+                      oninput="onInputChange(this)"></textarea>
+
+            <!-- Toolbar inside the input box -->
+            <div class="input-toolbar d-flex align-items-center justify-content-between mt-1 px-1">
+              <div class="d-flex gap-1">
+                {% for icon, tip, q in [
+                  ("bi-geo-alt-fill","Destinations","Best destinations for adventure travel"),
+                  ("bi-cash-coin","Budget tips","Budget planning tips for international travel"),
+                  ("bi-suitcase-fill","Packing list","Smart packing checklist for my trip"),
+                  ("bi-shield-check","Safety","Important travel safety tips"),
+                  ("bi-cloud-sun-fill","Weather","Best time to visit popular destinations"),
+                ] %}
+                <button class="input-tool-btn" title="{{ tip }}"
+                        onclick="insertPrompt('{{ q }}')">
+                  <i class="bi {{ icon }}"></i>
+                </button>
+                {% endfor %}
+              </div>
+              <div class="char-counter" id="charCounter">0 / 2000</div>
+            </div>
+          </div>
+
+          <!-- Voice input button -->
+          <button class="btn-voice" id="voiceBtn" onclick="toggleVoice()" title="Voice input">
+            <i class="bi bi-mic-fill" id="voiceIcon"></i>
+          </button>
+
+          <!-- Send button -->
+          <button class="btn-send" id="sendBtn" onclick="sendMessage()">
+            <i class="bi bi-send-fill" id="sendIcon"></i>
+          </button>
+        </div>
+
+        <!-- Bottom hint -->
+        <div class="d-flex justify-content-between align-items-center mt-1 px-1">
+          <small class="text-muted" style="font-size:.72rem;">
+            <kbd class="key-hint">Enter</kbd> send &nbsp; <kbd class="key-hint">Shift+Enter</kbd> new line
+          </small>
+          <small class="text-muted" style="font-size:.72rem;">
+            Powered by <strong>IBM Granite</strong> · watsonx.ai
+          </small>
+        </div>
+
+      </div>
+    </div>
+
+  </div><!-- /chat-main -->
+</div><!-- /chat-layout -->
+
+<!-- Mobile sidebar overlay -->
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// ── Globals ──
+let msgCount = 0;
+let lastUserMsg = '';
+let isVoiceActive = false;
+let speechRecognition = null;
+const typingPhrases = [
+  'Travel AI is thinking…',
+  'Checking travel data…',
+  'Crafting your answer…',
+  'Looking up destinations…',
+  'Personalising for you…',
+];
+
+// ── Boot ──
+document.addEventListener('DOMContentLoaded', () => {
+  // Count & render history messages
+  document.querySelectorAll('.history-msg').forEach(el => {
+    el.innerHTML = renderMarkdown(el.dataset.raw || el.textContent);
+  });
+
+  // Add action buttons to history assistant messages
+  document.querySelectorAll('.message-row.assistant .msg-content').forEach(el => {
+    attachMessageActions(el.closest('.msg-bubble'));
+  });
+
+  // Count existing messages
+  msgCount = document.querySelectorAll('.message-row').length;
+  updateMsgCount();
+  scrollToBottom();
+
+  // Auto-send URL ?q= parameter
+  const q = new URLSearchParams(window.location.search).get('q');
+  if (q) {
+    document.getElementById('chatInput').value = q;
+    setTimeout(sendMessage, 600);
+  }
+
+  // Set today's date in char counter
+  updateCharCounter(0);
+
+  // Voice support detection
+  if (!('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+    const vBtn = document.getElementById('voiceBtn');
+    if (vBtn) { vBtn.style.display = 'none'; }
+  }
+});
+
+// ── Character counter ──
+function onInputChange(el) {
+  autoResize(el);
+  updateCharCounter(el.value.length);
+}
+
+function updateCharCounter(len) {
+  const el = document.getElementById('charCounter');
+  if (!el) return;
+  el.textContent = `${len} / 2000`;
+  el.classList.toggle('near-limit', len > 1800);
+  el.classList.toggle('at-limit',   len >= 2000);
+}
+
+// ── Message count badge ──
+function updateMsgCount() {
+  const el = document.getElementById('msgCountBadge');
+  if (el) el.textContent = `${msgCount} message${msgCount !== 1 ? 's' : ''}`;
+}
+
+// ── Category filter ──
+function filterCategory(cat, btn) {
+  document.querySelectorAll('.cat-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+
+  document.querySelectorAll('.quick-prompt-btn').forEach(b => {
+    const cats = b.dataset.cats || 'all';
+    b.style.display = (cat === 'all' || cats.includes(cat)) ? '' : 'none';
+  });
+}
+
+// ── Send message ──
+function sendMessage() {
+  if (isChatLoading) return;
+  const input   = document.getElementById('chatInput');
+  const message = (input?.value || '').trim();
+  if (!message) { shakeSendBtn(); return; }
+
+  lastUserMsg = message;
+  hideFollowups();
+  appendMessage('user', message);
+  input.value = '';
+  input.style.height = 'auto';
+  updateCharCounter(0);
+
+  // Remove welcome card
+  document.getElementById('welcomeMsg')?.remove();
+
+  // Show typing indicator with rotating text
+  showTypingIndicator();
+
+  const sendBtn  = document.getElementById('sendBtn');
+  const sendIcon = document.getElementById('sendIcon');
+  if (sendBtn)  sendBtn.disabled = true;
+  if (sendIcon) sendIcon.className = 'bi bi-hourglass-split';
+  isChatLoading = true;
+  scrollToBottom();
+
+  fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message })
+  })
+  .then(r => r.json())
+  .then(data => {
+    hideTypingIndicator();
+    const text = data.error ? `⚠️ ${data.error}` : data.response;
+    appendMessage('assistant', text, data.timestamp);
+    if (!data.error) showFollowups(message, text);
+  })
+  .catch(() => {
+    hideTypingIndicator();
+    appendMessage('assistant', '⚠️ Network error. Please check your connection and try again.');
+  })
+  .finally(() => {
+    isChatLoading = false;
+    if (sendBtn)  sendBtn.disabled = false;
+    if (sendIcon) sendIcon.className = 'bi bi-send-fill';
+    scrollToBottom();
+  });
+}
+
+// ── Append message ──
+function appendMessage(role, content, time) {
+  const container = document.getElementById('chatMessages');
+  if (!container) return;
+
+  msgCount++;
+  updateMsgCount();
+
+  const now = time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const row = document.createElement('div');
+  row.className = `message-row ${role}`;
+  row.dataset.msgId = msgCount;
+
+  const aiAvatar   = `<div class="msg-avatar ai-avatar"><i class="bi bi-robot"></i></div>`;
+  const userAvatar = `<div class="msg-avatar user-avatar"><i class="bi bi-person"></i></div>`;
+  const contentHTML = role === 'assistant' ? renderMarkdown(content) : escapeHtml(content);
+
+  const actionsHTML = role === 'assistant' ? `
+    <div class="msg-actions">
+      <button class="msg-action-btn" title="Copy response" onclick="copyMessage(this)">
+        <i class="bi bi-clipboard"></i>
+      </button>
+      <button class="msg-action-btn" title="Save to Trip" onclick="saveResponseAsTrip(this)">
+        <i class="bi bi-bookmark-plus"></i>
+      </button>
+      <button class="msg-action-btn" title="Retry" onclick="retryMessage()">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+    </div>` : '';
+
+  row.innerHTML = `
+    ${role === 'assistant' ? aiAvatar : ''}
+    <div class="msg-bubble">
+      <div class="msg-content">${contentHTML}</div>
+      <div class="msg-footer">
+        <span class="msg-time">${now}</span>
+        ${actionsHTML}
+      </div>
+    </div>
+    ${role === 'user' ? userAvatar : ''}
+  `;
+
+  container.appendChild(row);
+
+  // Typewriter effect for assistant messages
+  if (role === 'assistant') {
+    const bubble = row.querySelector('.msg-bubble');
+    bubble.classList.add('msg-appear');
+  }
+
+  scrollToBottom();
+}
+
+// ── Typing indicator ──
+let typingPhraseTimer = null;
+function showTypingIndicator() {
+  const el = document.getElementById('typingIndicator');
+  if (el) el.style.display = 'block';
+  let i = 0;
+  typingPhraseTimer = setInterval(() => {
+    const textEl = document.getElementById('typingText');
+    if (textEl) textEl.textContent = typingPhrases[i++ % typingPhrases.length];
+  }, 2000);
+}
+function hideTypingIndicator() {
+  const el = document.getElementById('typingIndicator');
+  if (el) el.style.display = 'none';
+  clearInterval(typingPhraseTimer);
+}
+
+// ── Follow-up suggestions ──
+function showFollowups(userMsg, aiResponse) {
+  const area  = document.getElementById('followupArea');
+  const chips = document.getElementById('followupChips');
+  if (!area || !chips) return;
+
+  const suggestions = generateFollowups(userMsg, aiResponse);
+  if (!suggestions.length) { hideFollowups(); return; }
+
+  chips.innerHTML = suggestions.map(s =>
+    `<button class="followup-chip" onclick="sendFollowup('${s.replace(/'/g,"\\'")}')">
+       ${s}
+     </button>`
+  ).join('');
+  area.style.display = 'block';
+  scrollToBottom();
+}
+
+function hideFollowups() {
+  const area = document.getElementById('followupArea');
+  if (area) area.style.display = 'none';
+}
+
+function sendFollowup(text) {
+  document.getElementById('chatInput').value = text;
+  hideFollowups();
+  sendMessage();
+}
+
+function generateFollowups(userMsg, aiResponse) {
+  const msg = (userMsg + ' ' + aiResponse).toLowerCase();
+  const followups = [];
+
+  if (msg.includes('paris') || msg.includes('france'))
+    followups.push('What are the best restaurants in Paris?', 'How many days do I need for Paris?', 'Paris visa requirements for Indians');
+  else if (msg.includes('goa') || msg.includes('beach'))
+    followups.push('Best time to visit Goa?', 'Top water sports in Goa', 'Budget guesthouses near Baga beach');
+  else if (msg.includes('japan') || msg.includes('tokyo') || msg.includes('kyoto'))
+    followups.push('Japan Rail Pass — is it worth it?', 'Cherry blossom season dates', 'Japan visa for Indian passport');
+  else if (msg.includes('rajasthan') || msg.includes('jaipur'))
+    followups.push('Rajasthan circuit itinerary', 'Best heritage hotels in Rajasthan', 'Camel safari in Jaisalmer');
+  else if (msg.includes('budget') || msg.includes('cheap') || msg.includes('cost'))
+    followups.push('How to find cheap flights?', 'Best budget hostels apps', 'Travel credit cards with no forex fees');
+  else if (msg.includes('pack') || msg.includes('luggage') || msg.includes('checklist'))
+    followups.push('Carry-on only packing tips', 'Best travel backpacks 2024', 'What to leave at home when travelling');
+  else if (msg.includes('safety') || msg.includes('solo') || msg.includes('danger'))
+    followups.push('Best travel insurance plans', 'Emergency contacts to save before travel', 'Safest countries to visit');
+  else if (msg.includes('hotel') || msg.includes('stay') || msg.includes('accommodation'))
+    followups.push('How to get hotel upgrades for free?', 'Best booking apps for hotels', 'Airbnb vs hotels — which is better?');
+  else
+    followups.push('Plan a full itinerary for this trip', 'What is the budget for this destination?', 'Packing list for this trip');
+
+  return followups.slice(0, 3);
+}
+
+// ── Message actions ──
+function copyMessage(btn) {
+  const content = btn.closest('.msg-bubble').querySelector('.msg-content');
+  navigator.clipboard.writeText(content.innerText).then(() => {
+    const icon = btn.querySelector('i');
+    icon.className = 'bi bi-clipboard-check';
+    showToast('Copied!', 'success', 1800);
+    setTimeout(() => { icon.className = 'bi bi-clipboard'; }, 2000);
+  });
+}
+
+function retryMessage() {
+  if (!lastUserMsg) return;
+  document.getElementById('chatInput').value = lastUserMsg;
+  sendMessage();
+}
+
+function saveResponseAsTrip(btn) {
+  const content = btn.closest('.msg-bubble').querySelector('.msg-content').innerText;
+  // Try to extract a destination name from the content
+  const destMatch = content.match(/(?:trip to|visit|itinerary for|guide to|in)\s+([A-Z][a-zA-Z\s,]+?)(?:\s*[-–—,\n]|$)/);
+  const destination = destMatch ? destMatch[1].trim().split(',')[0].trim() : 'My Trip';
+
+  fetch('/api/save-trip', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ destination, notes: content.slice(0, 400) })
+  })
+  .then(r => r.json())
+  .then(d => {
+    showToast(`Trip saved: ${destination} ✅`, 'success');
+    const icon = btn.querySelector('i');
+    icon.className = 'bi bi-bookmark-check-fill';
+    icon.style.color = 'var(--accent)';
+  });
+}
+
+function attachMessageActions(bubble) {
+  // Called for history messages that already exist in DOM
+  if (!bubble) return;
+  const footer = bubble.querySelector('.msg-footer');
+  if (!footer || footer.querySelector('.msg-actions')) return;
+  const actions = document.createElement('div');
+  actions.className = 'msg-actions';
+  actions.innerHTML = `
+    <button class="msg-action-btn" title="Copy" onclick="copyMessage(this)">
+      <i class="bi bi-clipboard"></i>
+    </button>`;
+  footer.appendChild(actions);
+}
+
+// ── Voice input ──
+function toggleVoice() {
+  if (!('SpeechRecognition' in window || 'webkitSpeechRecognition' in window)) {
+    showToast('Voice input not supported in this browser.', 'warning'); return;
+  }
+  if (isVoiceActive) {
+    speechRecognition?.stop();
+    isVoiceActive = false;
+    document.getElementById('voiceBtn')?.classList.remove('recording');
+    document.getElementById('voiceIcon').className = 'bi bi-mic-fill';
+    return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  speechRecognition = new SR();
+  speechRecognition.lang = 'en-US';
+  speechRecognition.interimResults = false;
+  speechRecognition.onresult = e => {
+    const transcript = e.results[0][0].transcript;
+    document.getElementById('chatInput').value = transcript;
+    updateCharCounter(transcript.length);
+    autoResize(document.getElementById('chatInput'));
+  };
+  speechRecognition.onend = () => {
+    isVoiceActive = false;
+    document.getElementById('voiceBtn')?.classList.remove('recording');
+    document.getElementById('voiceIcon').className = 'bi bi-mic-fill';
+  };
+  speechRecognition.onerror = () => {
+    showToast('Voice input failed. Please try again.', 'danger');
+    isVoiceActive = false;
+    document.getElementById('voiceBtn')?.classList.remove('recording');
+    document.getElementById('voiceIcon').className = 'bi bi-mic-fill';
+  };
+  speechRecognition.start();
+  isVoiceActive = true;
+  document.getElementById('voiceBtn')?.classList.add('recording');
+  document.getElementById('voiceIcon').className = 'bi bi-mic-mute-fill';
+  showToast('Listening… speak now', 'info', 2500);
+}
+
+// ── In-chat search ──
+let searchActive = false;
+function toggleSearch() {
+  const bar = document.getElementById('chatSearchBar');
+  searchActive = !searchActive;
+  bar.style.display = searchActive ? 'block' : 'none';
+  if (searchActive) {
+    document.getElementById('chatSearchInput').focus();
+  } else {
+    clearSearch();
+  }
+}
+
+function searchMessages(query) {
+  const rows = document.querySelectorAll('.message-row');
+  const q = query.toLowerCase().trim();
+  let count = 0;
+  rows.forEach(row => {
+    const text = row.querySelector('.msg-content')?.innerText?.toLowerCase() || '';
+    const matches = q && text.includes(q);
+    row.classList.toggle('search-highlight', matches);
+    row.style.opacity = (q && !matches) ? '0.35' : '1';
+    if (matches) count++;
+  });
+  const resultEl = document.getElementById('searchResultCount');
+  if (resultEl) resultEl.textContent = q ? `${count} result${count !== 1 ? 's' : ''}` : '';
+  if (!q) clearSearch();
+}
+
+function clearSearch() {
+  document.querySelectorAll('.message-row').forEach(r => {
+    r.classList.remove('search-highlight');
+    r.style.opacity = '1';
+  });
+  const inp = document.getElementById('chatSearchInput');
+  if (inp) inp.value = '';
+  const rc = document.getElementById('searchResultCount');
+  if (rc) rc.textContent = '';
+}
+
+// ── Download chat ──
+function downloadChat() {
+  const rows = document.querySelectorAll('.message-row');
+  if (!rows.length) { showToast('No messages to export.', 'warning'); return; }
+  let text = 'AI Travel Planner — Chat Export\n' + new Date().toLocaleString() + '\n';
+  text += '='.repeat(50) + '\n\n';
+  rows.forEach(row => {
+    const role    = row.classList.contains('user') ? 'You' : 'Travel AI';
+    const content = row.querySelector('.msg-content')?.innerText || '';
+    const time    = row.querySelector('.msg-time')?.innerText || '';
+    text += `[${time}] ${role}:\n${content}\n\n`;
+  });
+  const blob = new Blob([text], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `travel-chat-${Date.now()}.txt`;
+  a.click();
+  showToast('Chat exported!', 'success');
+}
+
+// ── Shake animation for empty send ──
+function shakeSendBtn() {
+  const btn = document.getElementById('sendBtn');
+  if (!btn) return;
+  btn.classList.add('shake');
+  setTimeout(() => btn.classList.remove('shake'), 500);
+}
+
+// ── Clear chat (with confirm) ──
+function clearChat() {
+  if (!document.querySelector('.message-row')) {
+    showToast('Chat is already empty.', 'info'); return;
+  }
+  if (!confirm('Clear all chat history? This cannot be undone.')) return;
+  fetch('/api/clear-chat', { method: 'POST' }).then(() => {
+    document.getElementById('chatMessages').innerHTML = '';
+    msgCount = 0;
+    updateMsgCount();
+    hideFollowups();
+
+    // Re-insert welcome card
+    const wc = document.createElement('div');
+    wc.id = 'welcomeMsg';
+    wc.className = 'welcome-card';
+    wc.innerHTML = document.querySelector('.welcome-card')?.innerHTML || '<p>Chat cleared.</p>';
+    document.getElementById('chatMessages').appendChild(wc);
+
+    showToast('Chat cleared.', 'info');
+  });
+}
+</script>
+{% endblock %}

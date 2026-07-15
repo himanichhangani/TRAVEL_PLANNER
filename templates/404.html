@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Page Not Found — Travel AI{% endblock %}
+{% block content %}
+<div class="container py-5 text-center">
+  <div class="error-page">
+    <div class="error-emoji">🗺️</div>
+    <h1 class="error-code">404</h1>
+    <h3 class="fw-bold mb-3">Oops! Destination Not Found</h3>
+    <p class="text-muted mb-4">Looks like this page doesn't exist. Let's get you back on track!</p>
+    <a href="/" class="btn btn-accent rounded-pill px-5 me-3">
+      <i class="bi bi-house me-2"></i>Go Home
+    </a>
+    <a href="/chat" class="btn btn-outline-primary rounded-pill px-5">
+      <i class="bi bi-chat-dots me-2"></i>Chat with AI
+    </a>
+  </div>
+</div>
+{% endblock %}
